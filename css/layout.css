@@ -1,0 +1,3 @@
+.app { max-inline-size: var(--content-width); margin-inline: auto; padding: var(--space-large) var(--space-medium); }
+.stack { display: grid; gap: var(--space-medium); }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--space-small); }

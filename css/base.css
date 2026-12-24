@@ -1,0 +1,7 @@
+* { box-sizing: border-box; }
+body { margin: var(--space-none); background: var(--color-bg); color: var(--color-text); font: var(--font-weight) var(--font-size)/var(--line-height) var(--font-family); }
+h1 { font-size: var(--font-title); font-weight: var(--font-weight-heading); }
+input, button, textarea { font: inherit; }
+button, a { cursor: pointer; }
+:focus-visible { outline: var(--outline-width) solid var(--color-primary); outline-offset: var(--border-width); }
+[hidden] { display: none !important; }
