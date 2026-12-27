@@ -5,3 +5,8 @@ input, button, textarea { font: inherit; }
 button, a { cursor: pointer; }
 :focus-visible { outline: var(--outline-width) solid var(--color-primary); outline-offset: var(--border-width); }
 [hidden] { display: none !important; }
+a { color: var(--color-primary); }
+textarea { min-block-size: var(--text-area-height); resize: vertical; }
+img { max-inline-size: var(--full); }
+summary { cursor: pointer; }
+button { color: var(--color-text); }

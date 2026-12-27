@@ -1,3 +1,6 @@
-.app { max-inline-size: var(--content-width); margin-inline: auto; padding: var(--space-large) var(--space-medium); }
+.app { max-inline-size: var(--app-width); margin-inline: auto; padding: var(--space-medium); }
 .stack { display: grid; gap: var(--space-medium); }
-.toolbar { display: flex; flex-wrap: wrap; gap: var(--space-small); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-medium); }
+.header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-medium); min-block-size: var(--header-height); margin-block-end: var(--space-medium); }
+.header .menu { margin-inline-start: auto; }
+.recipe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-min-width), 1fr)); gap: var(--space-medium); }

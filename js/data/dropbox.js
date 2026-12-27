@@ -37,11 +37,40 @@ export class Dropbox {
     refreshed = true; continue;
    }
    if (response.status === 429 && !rateRetried) { await waitForRetry(response); rateRetried = true; continue; }
-   if (!response.ok) throw new Error(response.status === 401 ? 'revoked' : 'api');
+   if (!response.ok) {
+    let code = response.status === 401 ? 'revoked' : 'api';
+    if (response.status === 409) {
+     const payload = await response.json().catch(() => ({}));
+     const tags = [];
+     function collect(value) { if (!value || typeof value !== 'object') return; if (value['.tag']) tags.push(value['.tag']); for (const v of Object.values(value)) collect(v); }
+     collect(payload.error);
+     if (tags.includes('not_found')) code = 'missing';
+     else if (tags.includes('conflict') || tags.includes('incorrect_rev')) code = 'conflict';
+    }
+    throw new Error(code);
+   }
    return response;
   }
  }
  async check() { await this.request('files/list_folder', {path: '', limit: 1}); }
+ async downloadJSON(path) {
+  const response = await this.request('files/download', {path}, {content: true});
+  try {
+   const metadata = JSON.parse(response.headers.get('Dropbox-API-Result'));
+   if (!metadata?.rev) throw new Error();
+   return {data: await response.json(), rev: metadata.rev};
+  } catch { throw new Error('schema'); }
+ }
+ async uploadJSON(path, data, rev) {
+  const response = await this.request('files/upload', {path, mode: rev ? {'.tag': 'update', update: rev} : 'add', autorename: false, strict_conflict: true}, {content: true, body: new Blob([JSON.stringify(data)], {type: 'application/json'})});
+  return response.json();
+ }
+ async list(path) {
+  let response = await this.request('files/list_folder', {path}); let result = await response.json(); const entries = [...result.entries];
+  while (result.has_more) { response = await this.request('files/list_folder/continue', {cursor: result.cursor}); result = await response.json(); entries.push(...result.entries); }
+  return entries;
+ }
+ async remove(path, rev) { await this.request('files/delete_v2', rev ? {path, parent_rev: rev} : {path}); }
  async probe() {
   const path = '/_connection-tests/' + crypto.randomUUID() + '.txt';
   const payload = 'Recipe Book connection test ' + crypto.randomUUID();

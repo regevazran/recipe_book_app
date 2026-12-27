@@ -9,3 +9,10 @@
  --content-width: 38rem; --control-height: 2.75rem; --full: 100%;
  --disabled-opacity: .6;
 }
+:root {
+ --app-width: 70rem; --card-min-width: min(16rem, 100%); --card-image-ratio: 4 / 3;
+ --header-height: 4rem; --menu-width: 15rem; --dialog-width: 28rem;
+ --text-area-height: 8rem; --image-max-height: 28rem; --card-title-size: 1.15rem;
+ --backdrop: #0007; --menu-shadow: 0 .25rem 1rem #0002; --menu-layer: 5;
+ --border-none: 0; --opacity-full: 1; --space-xsmall: .25rem;
+}

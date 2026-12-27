@@ -1,1 +1,4 @@
 .access-code { direction: ltr; text-align: start; }
+.recipe-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
+.recipe-detail li { margin-block-end: var(--space-small); overflow-wrap: anywhere; }
+.photo-preview:empty { display: none; }

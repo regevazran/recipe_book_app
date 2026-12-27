@@ -6,3 +6,13 @@ input, textarea { inline-size: var(--full); min-block-size: var(--control-height
 button:disabled { opacity: var(--disabled-opacity); cursor: wait; }
 .error { color: var(--color-danger); }
 .help { color: var(--color-text-muted); }
+.panel { max-inline-size: var(--content-width); margin-inline: auto; inline-size: var(--full); }
+.menu { position: relative; }
+.menu-items { position: absolute; inset-inline-end: var(--space-none); min-inline-size: var(--menu-width); background: var(--color-surface); padding: var(--space-medium); border-radius: var(--radius); box-shadow: var(--menu-shadow); z-index: var(--menu-layer); }
+.banner { padding: var(--space-medium); background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius); }
+.card { padding: var(--space-none); border: var(--border-width) solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); overflow: hidden; text-align: start; }
+.card-title { font-size: var(--card-title-size); padding-inline: var(--space-medium); overflow-wrap: anywhere; }
+.photo-placeholder { aspect-ratio: var(--card-image-ratio); background: var(--color-bg); color: var(--color-text-muted); display: grid; place-items: center; overflow: hidden; }
+.recipe-image { display: block; inline-size: var(--full); block-size: var(--full); max-block-size: var(--image-max-height); object-fit: cover; }
+.dialog { max-inline-size: var(--dialog-width); padding: var(--space-large); border: var(--border-width) solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); }
+.dialog::backdrop { background: var(--backdrop); }

@@ -18,6 +18,9 @@ async function storage(mode, callback) {
 }
 export const savedCode = () => storage('readonly', s => s.get('familyKey'));
 export const forgetCode = () => storage('readwrite', s => s.clear());
+export async function restoreAccess(code, config) {
+ return new Dropbox(config.DROPBOX_APP_KEY, await unseal(code, config.DROPBOX_TOKEN_ENVELOPE));
+}
 export async function activate(code, config) {
  const token = await unseal(code, config.DROPBOX_TOKEN_ENVELOPE);
  const client = new Dropbox(config.DROPBOX_APP_KEY, token);
