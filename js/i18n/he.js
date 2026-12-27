@@ -1,4 +1,6 @@
 export default {
+ ingredientListHint: 'Enter מוסיף מצרך, Tab עובר לשורה הבאה. אפשר להדביק רשימה. Alt וחץ משנים סדר; Alt ו־Delete מוחקים.',
+ ingredientNumber: 'מצרך {number}', moveIngredient: 'גרירה לשינוי סדר המצרכים', deleteIngredient: 'מחיקת מצרך',
  title: 'Recipe Book', stage: 'בדיקת חיבור ראשונית',
  intro: 'בשלב זה בודקים את החיבור ל־Dropbox. מסכי החשבונות והמתכונים יתווספו אחרי שהבדיקה תושלם.',
  code: 'קוד גישה משפחתי', activate: 'הפעלת גישה', help: 'לקבלת קישור או קוד גישה פרטי, פנו לבעל האפליקציה.',

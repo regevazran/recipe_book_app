@@ -16,3 +16,26 @@ button:disabled { opacity: var(--disabled-opacity); cursor: wait; }
 .recipe-image { display: block; inline-size: var(--full); block-size: var(--full); max-block-size: var(--image-max-height); object-fit: cover; }
 .dialog { max-inline-size: var(--dialog-width); padding: var(--space-large); border: var(--border-width) solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); }
 .dialog::backdrop { background: var(--backdrop); }
+.ingredient-list { border: var(--border-width) solid var(--color-border); border-radius: var(--radius); padding-block: var(--space-xsmall); background: var(--color-surface); }
+.ingredient-row { display: grid; grid-template-columns: var(--ingredient-action-width) var(--ingredient-marker-width) minmax(0, 1fr) var(--ingredient-action-width); align-items: center; min-block-size: var(--ingredient-row-height); }
+.ingredient-input { border: var(--border-none); border-radius: var(--space-none); min-inline-size: var(--space-none); background: var(--color-transparent); padding-inline: var(--space-xsmall); }
+.ingredient-spacer { block-size: var(--ingredient-row-height); }
+.ingredient-marker { color: var(--color-text); }
+.is-empty .ingredient-marker { opacity: var(--marker-opacity); }
+.ingredient-action { display: grid; place-items: center; border: var(--border-none); padding: var(--space-none); background: var(--color-transparent); color: var(--color-text-muted); block-size: var(--ingredient-row-height); opacity: var(--hidden-opacity); }
+.ingredient-action svg { inline-size: var(--icon-size); block-size: var(--icon-size); fill: currentColor; }
+.ingredient-drag { cursor: grab; touch-action: none; user-select: none; }
+.ingredient-delete { cursor: pointer; }
+.ingredient-row:hover .ingredient-action:not(:disabled), .ingredient-row:focus-within .ingredient-action:not(:disabled) { opacity: var(--opacity-full); }
+.ingredient-row.is-dragging { background: var(--color-bg); outline: var(--border-width) solid var(--color-primary); }
+.ingredient-row.is-dragging .ingredient-drag { cursor: grabbing; opacity: var(--opacity-full); }
+@media (hover: none) { .ingredient-action:not(:disabled) { opacity: var(--opacity-full); } }
+.growing-text { position: relative; border: var(--border-width) solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
+.text-mirror, .growing-input { font: inherit; line-height: var(--editor-line-height); padding-block: var(--space-small); padding-inline-start: var(--editor-gutter); padding-inline-end: var(--space-small); white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; tab-size: var(--editor-tab-size); }
+.text-mirror { visibility: hidden; }
+.text-mirror-line { position: relative; min-block-size: calc(var(--font-size) * var(--editor-line-height)); }
+.text-mirror-line::before { content: "\2066" attr(data-marker) "\2069"; position: absolute; inset-inline-start: calc(var(--editor-gutter) * -1 + var(--space-xsmall)); inline-size: calc(var(--editor-gutter) - var(--space-small)); text-align: center; visibility: visible; color: var(--color-text-muted); }
+.text-mirror-line.is-empty::before { opacity: var(--marker-opacity); }
+.growing-input { position: absolute; inset: var(--space-none); block-size: var(--full); inline-size: var(--full); min-block-size: var(--editor-min-height); resize: none; overflow: hidden; border: var(--border-none); background: var(--color-transparent); }
+
+.ingredient-row.is-empty .ingredient-action { visibility: hidden; }

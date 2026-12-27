@@ -9,7 +9,7 @@ const allowlist = [
  'css/tokens.css', 'css/base.css', 'css/layout.css', 'css/components.css', 'css/screens.css',
  'js/main.js', 'js/router.js', 'js/state.js', 'js/i18n/index.js', 'js/i18n/he.js',
  'js/data/access.js', 'js/data/envelope.js', 'js/data/dropbox.js', 'js/data/auth.js', 'js/data/cache.js', 'js/data/recipes.js', 'js/data/images.js',
- 'js/ui/dom.js', 'js/ui/components/header.js', 'js/ui/components/banner.js', 'js/ui/components/card.js', 'js/ui/components/dialog.js',
+ 'js/ui/components/ingredient-list.js', 'js/ui/components/growing-text.js', 'js/ui/dom.js', 'js/ui/components/header.js', 'js/ui/components/banner.js', 'js/ui/components/card.js', 'js/ui/components/dialog.js',
  'js/ui/screens/access.js', 'js/ui/screens/auth.js', 'js/ui/screens/home.js', 'js/ui/screens/recipe-view.js', 'js/ui/screens/recipe-edit.js', 'js/ui/screens/admin.js'
 ];
 try {

@@ -8,7 +8,11 @@ export function recipeView({data, online, onBack, onEdit, onDelete}) {
   const section = element('section'); section.append(element('h2', t(name)));
   const list = element(tag); for (const text of data[name]) list.append(userText('li', text)); section.append(list); root.append(section);
  }
- if (data.notes) root.append(element('h2', t('notes')), userText('p', data.notes, 'recipe-notes'));
+ if (data.notes) {
+  const notes = element('ul', null, 'recipe-notes');
+  for (const line of data.notes.split(/\r?\n/).map(value => value.trim()).filter(Boolean)) notes.append(userText('li', line));
+  root.append(element('h2', t('notes')), notes);
+ }
  const actions = element('div', null, 'toolbar'); actions.append(button(t('edit'), onEdit, {disabled: !online}), button(t('delete'), onDelete, {disabled: !online})); root.append(actions);
  return root;
 }
