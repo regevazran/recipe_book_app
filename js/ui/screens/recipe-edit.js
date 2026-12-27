@@ -2,22 +2,22 @@ import {ingredientList} from '../components/ingredient-list.js';
 import {growingText} from '../components/growing-text.js';
 import {element, field, button} from '../dom.js';
 import {t, errorText} from '../../i18n/index.js';
-export function recipeEdit({draft, isNew, online, imageURL, onSave, onCancel, onReload, onPhoto, onDirty, onBusy}) {
+export function recipeEdit({draft, isNew, online, imageURL, onSave, onCancel, onReload, onPhoto, onDirty, onBusy, initialError}) {
  const root = element('section', null, 'panel stack'); root.append(element('h1', t(isNew ? 'addRecipe' : 'edit')));
  const form = element('form', null, 'stack'); form.noValidate = true;
  const title = field(t('recipeTitle'), {value: draft.title});
  const ingredients = ingredientList(draft.ingredients, onDirty);
- const steps = growingText('steps', draft.steps.join('\n'), onDirty, {numbered: true, hint: 'stepsHint'});
+ const steps = growingText('steps', draft.steps.join('\n'), onDirty, {numbered: true});
  const notes = growingText('notes', draft.notes, onDirty);
  const photo = field(t('photo'), {type: 'file'}); photo.input.accept = 'image/*';
  const preview = element('div', null, 'photo-preview'); let previewURL = imageURL, ownedURL = null, busy = false;
  function showPreview() { preview.replaceChildren(); if (previewURL) { const image = element('img', null, 'recipe-image'); image.src = previewURL; image.alt = t('photo'); preview.append(image); } }
  showPreview();
  const remove = button(t('removePhoto'), () => { draft.photo = null; previewURL = null; photo.input.value = ''; onDirty(); showPreview(); });
- const status = element('p', '', 'error'); status.setAttribute('role', 'alert');
+ const status = element('p', initialError ? errorText(new Error(initialError)) : '', 'error'); status.setAttribute('role', 'alert');
  const submit = element('button', t('save'), 'button button-primary'); submit.type = 'submit';
  const cancel = button(t('cancel'), onCancel);
- const reload = button(t('reload'), onReload); reload.hidden = true;
+ const reload = button(t('reload'), onReload); reload.hidden = initialError !== 'conflict';
  const actions = element('div', null, 'toolbar'); actions.append(submit, cancel, reload);
  form.append(title.label, photo.label, preview, remove, ingredients, steps.label, notes.label, status, actions); root.append(form);
  function controls() {
@@ -49,6 +49,7 @@ export function recipeEdit({draft, isNew, online, imageURL, onSave, onCancel, on
   finally { setBusy(false); }
  });
  root.setOnline = value => { online = value; controls(); };
+ root.setPhoto = url => { if (draft.photo === undefined) { previewURL = url; showPreview(); } };
  root.dispose = () => { if (ownedURL) URL.revokeObjectURL(ownedURL); };
  controls(); return root;
 }

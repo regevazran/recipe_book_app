@@ -1,4 +1,10 @@
 export default {
+ pendingElsewhere: 'יש שמירה ממתינה בחלון אחר. השלימו אותה לפני שמירה נוספת.',
+ savingBackground: 'שומר את המתכון… אפשר להמשיך לעיין במתכונים.',
+ savePending: 'השמירה לא הושלמה. השינוי שמור במכשיר וממתין לטיפול.',
+ retrySave: 'ניסיון שמירה נוסף', recoverDraft: 'חזרה לעריכה', pendingLeave: 'יש שינוי שטרם נשמר בענן. סיימו את השמירה לפני יציאה מהחשבון או עדכון האפליקציה.',
+ discardPending: 'לבטל את השינוי המקומי שלא נשמר? הגרסה שבענן לא תשתנה.', discardSave: 'ביטול השינוי',
+
  ingredientListHint: 'Enter מוסיף מצרך, Tab עובר לשורה הבאה. אפשר להדביק רשימה. Alt וחץ משנים סדר; Alt ו־Delete מוחקים.',
  ingredientNumber: 'מצרך {number}', moveIngredient: 'גרירה לשינוי סדר המצרכים', deleteIngredient: 'מחיקת מצרך',
  title: 'Recipe Book', stage: 'בדיקת חיבור ראשונית',

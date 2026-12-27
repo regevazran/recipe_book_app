@@ -2,3 +2,5 @@
 .recipe-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 .recipe-detail li { margin-block-end: var(--space-small); overflow-wrap: anywhere; }
 .photo-preview:empty { display: none; }
+.recipe-detail section h2 { margin-block-start: var(--space-none); margin-block-end: var(--space-small); }
+.recipe-detail section ul, .recipe-detail section ol { margin-block-start: var(--space-none); margin-block-end: var(--space-none); }

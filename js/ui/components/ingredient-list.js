@@ -5,8 +5,7 @@ export function ingredientList(values, onDirty) {
  const root = element('div', null, 'field');
  const label = element('span', t('ingredients')); label.id = 'ingredients-label';
  const list = element('div', null, 'ingredient-list'); list.setAttribute('role', 'group'); list.setAttribute('aria-labelledby', label.id);
- const hint = element('small', t('ingredientListHint'), 'help'); hint.id = 'ingredients-hint';
- root.append(label, list, hint);
+ root.append(label, list);
  let rows = [], disabled = false, dragging = null;
  const filled = row => Boolean(row.input.value.trim());
  function focus(row) { row?.input.focus(); }
@@ -23,7 +22,6 @@ export function ingredientList(values, onDirty) {
  function create(value = '') {
   const node = element('div', null, 'ingredient-row');
   const input = element('input', null, 'ingredient-input'); input.type = 'text'; input.value = value; input.dir = 'auto'; input.autocomplete = 'off';
-  input.setAttribute('aria-describedby', hint.id);
   const marker = element('span', '•', 'ingredient-marker'); marker.setAttribute('aria-hidden', 'true');
   const handle = button('⠿', () => {}, {}); handle.className = 'ingredient-action ingredient-drag'; handle.tabIndex = -1;
   handle.setAttribute('aria-label', t('moveIngredient')); handle.title = t('moveIngredient');

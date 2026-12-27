@@ -4,10 +4,11 @@ async function transaction(stores, mode, work) {
  let db;
  try {
   db = await new Promise((resolve, reject) => {
-   const request = indexedDB.open(name, 1);
+   const request = indexedDB.open(name, 2);
    request.onupgradeneeded = () => {
-    request.result.createObjectStore('recipes', {keyPath: ['owner', 'id']});
-    request.result.createObjectStore('photos', {keyPath: ['owner', 'id', 'version']});
+    if (!request.result.objectStoreNames.contains('pending')) request.result.createObjectStore('pending', {keyPath: 'owner'});
+    if (!request.result.objectStoreNames.contains('recipes')) request.result.createObjectStore('recipes', {keyPath: ['owner', 'id']});
+    if (!request.result.objectStoreNames.contains('photos')) request.result.createObjectStore('photos', {keyPath: ['owner', 'id', 'version']});
    };
    request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
   });
@@ -40,8 +41,8 @@ export async function replaceCached(owner, records) {
   for (const row of records) tx.objectStore('recipes').put({owner, id: row.data.id, ...row});
  });
 }
-export const clearCache = (owner = null) => transaction(['recipes', 'photos'], 'readwrite', tx => {
- for (const name of ['recipes', 'photos']) {
+export const clearCache = (owner = null) => transaction(['recipes', 'photos', 'pending'], 'readwrite', tx => {
+ for (const name of ['recipes', 'photos', 'pending']) {
   const store = tx.objectStore(name);
   if (owner === null) { store.clear(); continue; }
   const cursor = store.openCursor();
@@ -54,4 +55,19 @@ export const cachedPhoto = (owner, recipe) => transaction(['photos'], 'readonly'
 });
 export const cachePhoto = (owner, recipe, blob) => transaction(['photos'], 'readwrite', tx => {
  tx.objectStore('photos').put({owner, id: recipe.id, version: recipe.imageVersion, blob});
+});
+
+export async function storePending(owner, task) {
+ const written = await transaction(['pending'], 'readwrite', (tx, done) => {
+  const store = tx.objectStore('pending'), request = store.get(owner);
+  request.onsuccess = () => {
+   if (request.result && request.result.task.token !== task.token) { done(false); return; }
+   store.put({owner, task}); done(true);
+  };
+ });
+ if (!written) throw new Error('pendingElsewhere');
+}
+export const deletePending = owner => transaction(['pending'], 'readwrite', tx => tx.objectStore('pending').delete(owner));
+export const readPending = owner => transaction(['pending'], 'readonly', (tx, done) => {
+ const request = tx.objectStore('pending').get(owner); request.onsuccess = () => done(request.result?.task ?? null);
 });

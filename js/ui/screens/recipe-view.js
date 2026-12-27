@@ -11,7 +11,7 @@ export function recipeView({data, online, onBack, onEdit, onDelete}) {
  if (data.notes) {
   const notes = element('ul', null, 'recipe-notes');
   for (const line of data.notes.split(/\r?\n/).map(value => value.trim()).filter(Boolean)) notes.append(userText('li', line));
-  root.append(element('h2', t('notes')), notes);
+  const section = element('section'); section.append(element('h2', t('notes')), notes); root.append(section);
  }
  const actions = element('div', null, 'toolbar'); actions.append(button(t('edit'), onEdit, {disabled: !online}), button(t('delete'), onDelete, {disabled: !online})); root.append(actions);
  return root;

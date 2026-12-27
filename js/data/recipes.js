@@ -38,17 +38,19 @@ export class Recipes {
   if (rows.some(row => row.data.id === data.id && row.data.imageVersion === data.imageVersion)) await cachePhoto(this.owner, data, blob);
   return blob;
  }
- async save(draft, original) {
+ async save(draft, original, operation = {}) {
   this.checkActive(); await verifySession(this.client, this.session); this.checkActive();
   if (!draft.title.trim()) throw new Error('titleRequired');
   const data = {...draft}; delete data.photo;
-  data.title = data.title.trim(); data.updatedAt = new Date().toISOString();
-  if (!original) { data.id = crypto.randomUUID(); data.createdAt = data.updatedAt; data.schemaVersion = 1; }
+  data.title = data.title.trim(); data.updatedAt = operation.time ?? new Date().toISOString();
+  if (!original) { data.id = operation.id ?? crypto.randomUUID(); data.createdAt = data.updatedAt; data.schemaVersion = 1; }
   let uploaded = false;
   if (draft.photo === null) { data.imageVersion = null; data.imageExt = null; }
   else if (draft.photo) {
-   data.imageVersion = crypto.randomUUID(); data.imageExt = draft.photo.ext;
-   await this.client.request('files/upload', {path: this.imagePath(data), mode: 'add', autorename: false, strict_conflict: true}, {content: true, body: draft.photo.blob}); uploaded = true;
+   data.imageVersion = operation.imageVersion ?? crypto.randomUUID(); data.imageExt = draft.photo.ext;
+   try { await this.client.request('files/upload', {path: this.imagePath(data), mode: 'add', autorename: false, strict_conflict: true}, {content: true, body: draft.photo.blob}); }
+   catch (error) { if (error.message !== 'conflict' || !operation.imageVersion) throw error; }
+   uploaded = true;
   }
   validateRecipe(data);
   let metadata;
