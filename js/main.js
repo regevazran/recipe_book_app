@@ -55,7 +55,6 @@ async function endSession(all = false) {
 async function logout() {
  if (state.dirty && !await confirmDialog(t('discard'))) return;
  await endSession();
- const code = await savedCode(); if (code) client = await restoreAccess(code, config);
  navigate('login');
 }
 async function forget() {
