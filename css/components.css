@@ -13,7 +13,9 @@ button:disabled { opacity: var(--disabled-opacity); cursor: wait; }
 .card { padding: var(--space-none); border: var(--border-width) solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); overflow: hidden; text-align: start; }
 .card-title { font-size: var(--card-title-size); padding-inline: var(--space-medium); overflow-wrap: anywhere; }
 .photo-placeholder { aspect-ratio: var(--card-image-ratio); background: var(--color-bg); color: var(--color-text-muted); display: grid; place-items: center; overflow: hidden; }
-.recipe-image { display: block; inline-size: var(--full); block-size: var(--full); max-block-size: var(--image-max-height); object-fit: contain; }
+.recipe-image { display: block; inline-size: var(--full); block-size: auto; object-fit: contain; }
+.card .photo-placeholder { position: relative; }
+.card .recipe-image { position: absolute; inset: var(--space-none); block-size: var(--full); min-inline-size: var(--space-none); min-block-size: var(--space-none); }
 .dialog { max-inline-size: var(--dialog-width); padding: var(--space-large); border: var(--border-width) solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); }
 .dialog::backdrop { background: var(--backdrop); }
 .ingredient-list { border: var(--border-width) solid var(--color-border); border-radius: var(--radius); padding-block: var(--space-xsmall); background: var(--color-surface); }

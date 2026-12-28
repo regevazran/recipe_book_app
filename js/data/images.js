@@ -14,11 +14,6 @@ export async function loadPhoto(file) {
   throw new Error('imageInvalid');
  }
 }
-// The same source rectangle drives both preview and saved pixels.
-export function photoCrop(width, height, zoom = 1, x = 0.5, y = 0.5) {
- const w = Math.min(width, height * 4 / 3) / zoom, h = w * 3 / 4;
- return {x: (width - w) * x, y: (height - h) * y, width: w, height: h};
-}
 export async function preparePhoto(file, crop = null) {
  const source = await loadPhoto(file);
  try {

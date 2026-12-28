@@ -23,3 +23,8 @@
  --editor-line-height: 1.75; --editor-min-height: 0;
 }
 :root { --editor-tab-size: 4; --color-transparent: transparent; }
+:root {
+ --photo-dialog-width: 36rem; --crop-stage-height: 22rem; --crop-stage-viewport: 50dvh;
+ --crop-shade: #0009; --crop-line: #fff; --crop-grid: #fff7; --crop-outline: #0009;
+ --crop-handle-radius: 5; --crop-hit-radius: 22; --crop-line-width: 2;
+}

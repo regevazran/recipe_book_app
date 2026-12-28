@@ -2,10 +2,15 @@
 .recipe-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 .recipe-detail li { margin-block-end: var(--space-small); overflow-wrap: anywhere; }
 .photo-preview:empty { display: none; }
-.photo-preview .recipe-image { block-size: auto; }
-.photo-editor { max-block-size: calc(100dvh - var(--space-large)); overflow-y: auto; }
-.crop-preview { display: block; inline-size: var(--full); block-size: auto; max-block-size: var(--image-max-height); object-fit: contain; background: var(--color-bg); }
-.crop-toggle { display: flex; align-items: center; gap: var(--space-small); }
-.crop-toggle input { inline-size: auto; }
+.photo-preview .recipe-image { max-block-size: var(--image-max-height); }
+/* Detail photos use their intrinsic ratio, without a fixed grid frame or clipping. */
+.recipe-detail .photo-placeholder { display: block; aspect-ratio: auto; overflow: visible; }
+.photo-editor { inline-size: calc(var(--full) - var(--space-medium)); max-inline-size: var(--photo-dialog-width); max-block-size: calc(100dvh - var(--space-large)); padding: var(--space-medium); overflow-y: auto; }
+.photo-editor h2, .photo-editor p { margin: var(--space-none); }
+.photo-editor .error:empty { display: none; }
+.crop-stage { display: block; inline-size: var(--full); block-size: var(--crop-stage-height); block-size: min(var(--crop-stage-viewport), var(--image-max-height)); background: var(--color-bg); touch-action: none; user-select: none; -webkit-user-select: none; cursor: move; }
+.crop-controls { justify-content: center; gap: var(--space-small); }
+.crop-actions { position: sticky; inset-block-end: var(--space-none); background: var(--color-surface); padding-block-start: var(--space-small); }
+.crop-selection { position: absolute; inline-size: var(--border-width); block-size: var(--border-width); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .recipe-detail section h2 { margin-block-start: var(--space-none); margin-block-end: var(--space-small); }
 .recipe-detail section ul, .recipe-detail section ol { margin-block-start: var(--space-none); margin-block-end: var(--space-none); }
