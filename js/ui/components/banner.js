@@ -7,7 +7,9 @@ export function banner({offline, message, onRetry, busy, onUpdate, pending}) {
   const box = element('div', null, 'banner stack'); box.append(element('span', t(pending.saving ? 'savingBackground' : 'savePending')));
   if (!pending.saving) { const actions = element('div', null, 'toolbar');
    if (pending.error) box.append(element('span', pending.error));
-   actions.append(button(t('retrySave'), pending.retry, {disabled: busy || offline}), button(t('recoverDraft'), pending.edit, {disabled: busy || offline}), button(t('discardSave'), pending.discard, {disabled: busy})); box.append(actions);
+   if (pending.conflict) actions.append(button(t('discardAndReload'), pending.reload, {disabled: busy || offline}));
+   else actions.append(button(t('retrySave'), pending.retry, {disabled: busy || offline}), button(t('recoverDraft'), pending.edit, {disabled: busy || offline}), button(t('discardSave'), pending.discard, {disabled: busy}));
+   box.append(actions);
   } root.append(box);
  }
  if (message) root.append(element('p', message, 'banner'));

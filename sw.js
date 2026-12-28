@@ -1,5 +1,6 @@
 const VERSION = 'local-v1';
 const SHELL = [
+ './js/ui/components/photo-editor.js',
  './', './index.html', './manifest.webmanifest', './config.js',
  './css/tokens.css', './css/base.css', './css/layout.css', './css/components.css', './css/screens.css',
  './js/main.js', './js/router.js', './js/state.js', './js/i18n/index.js', './js/i18n/he.js',

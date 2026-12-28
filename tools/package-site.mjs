@@ -4,6 +4,7 @@ import {dirname} from 'node:path';
 import {createHash} from 'node:crypto';
 import {validateConfig} from '../js/data/envelope.js';
 const allowlist = [
+ 'js/ui/components/photo-editor.js',
  'index.html', 'robots.txt', 'manifest.webmanifest', 'sw.js',
  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
  'css/tokens.css', 'css/base.css', 'css/layout.css', 'css/components.css', 'css/screens.css',

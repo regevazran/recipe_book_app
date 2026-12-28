@@ -11,7 +11,10 @@ export function recipeEdit({draft, isNew, online, imageURL, onSave, onCancel, on
  const notes = growingText('notes', draft.notes, onDirty);
  const photo = field(t('photo'), {type: 'file'}); photo.input.accept = 'image/*';
  const preview = element('div', null, 'photo-preview'); let previewURL = imageURL, ownedURL = null, busy = false;
- function showPreview() { preview.replaceChildren(); if (previewURL) { const image = element('img', null, 'recipe-image'); image.src = previewURL; image.alt = t('photo'); preview.append(image); } }
+ function showPreview() { preview.replaceChildren(); adjust.hidden = !previewURL; if (previewURL) { const image = element('img', null, 'recipe-image'); image.src = previewURL; image.alt = t('photo'); preview.append(image); } }
+ const adjust = button(t('photoEditor'), () => void choosePhoto(async () => {
+  const response = await fetch(previewURL); if (!response.ok) throw new Error('imageInvalid'); return response.blob();
+ }));
  showPreview();
  const remove = button(t('removePhoto'), () => { draft.photo = null; previewURL = null; photo.input.value = ''; onDirty(); showPreview(); });
  const status = element('p', initialError ? errorText(new Error(initialError)) : '', 'error'); status.setAttribute('role', 'alert');
@@ -19,24 +22,29 @@ export function recipeEdit({draft, isNew, online, imageURL, onSave, onCancel, on
  const cancel = button(t('cancel'), onCancel);
  const reload = button(t('reload'), onReload); reload.hidden = initialError !== 'conflict';
  const actions = element('div', null, 'toolbar'); actions.append(submit, cancel, reload);
- form.append(title.label, photo.label, preview, remove, ingredients, steps.label, notes.label, status, actions); root.append(form);
+ form.append(title.label, photo.label, preview, adjust, remove, ingredients, steps.label, notes.label, status, actions); root.append(form);
  function controls() {
   form.querySelectorAll('input,textarea,button').forEach(node => node.disabled = busy);
   form.querySelectorAll('input,textarea').forEach(node => node.disabled = busy || !online);
   ingredients.setDisabled(busy || !online);
-  submit.disabled = busy || !online; photo.input.disabled = busy || !online; remove.disabled = busy || !online;
+  submit.disabled = busy || !online; photo.input.disabled = busy || !online; remove.disabled = busy || !online; adjust.disabled = busy || !online;
  }
  function setBusy(value) { busy = value; controls(); onBusy(value); }
  title.input.addEventListener('input', onDirty);
- photo.input.addEventListener('change', async () => {
-  const file = photo.input.files[0]; if (!file) return;
+ async function choosePhoto(getFile) {
+  if (busy || !online) return;
   setBusy(true); status.textContent = t('working');
   try {
-   const prepared = await onPhoto(file); draft.photo = prepared;
+   const prepared = await onPhoto(await getFile());
+   if (!prepared) { status.textContent = ''; return; }
+   draft.photo = prepared;
    if (ownedURL) URL.revokeObjectURL(ownedURL);
    ownedURL = URL.createObjectURL(prepared.blob); previewURL = ownedURL; showPreview(); onDirty(); status.textContent = '';
   } catch (error) { status.textContent = errorText(error); }
   finally { photo.input.value = ''; setBusy(false); }
+ }
+ photo.input.addEventListener('change', () => {
+  const file = photo.input.files[0]; if (file) void choosePhoto(async () => file);
  });
  form.addEventListener('submit', async event => {
   event.preventDefault(); if (busy || !online) return;
