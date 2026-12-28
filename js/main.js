@@ -1,7 +1,7 @@
 import {consumeAccessFragment, savedCode, forgetCode, activate, restoreAccess} from './data/access.js';
 import {validateConfig} from './data/envelope.js';
 import {currentSession, setSession, register, login, verifySession, deleteUser} from './data/auth.js';
-import {clearCache, listCached, replaceCached, ownerKey, storePending, readPending, deletePending} from './data/cache.js';
+import {clearCache, listCached, replaceCached, ownerKey, storePending, readPending, deletePending, withOwnerLock} from './data/cache.js';
 import {Recipes, blankRecipe} from './data/recipes.js';
 import {editPhoto} from './ui/components/photo-editor.js';
 import {state} from './state.js';
@@ -22,7 +22,7 @@ let incoming = consumeAccessFragment();
 const root = document.getElementById('app');
 const heading = element('div'), messages = element('div'), content = element('div'); root.replaceChildren(heading, messages, content);
 let config, client, repository, screen, generation = 0, imageURLs = [], observer, waitingWorker;
-let pendingTask = null, syncing = null;
+let pendingTask = null, syncing = null, uploading = false;
 let lastHash = location.hash, routing = false, connecting;
 const configIdentity = value => JSON.stringify([value.DROPBOX_APP_KEY, value.DROPBOX_TOKEN_ENVELOPE]);
 function makeRepository() {
@@ -30,16 +30,16 @@ function makeRepository() {
  const session = state.session, epoch = state.epoch;
  repository = new Recipes(client, session, () => state.epoch === epoch && state.session?.accountId === session.accountId);
 }
-function setBusy(value) { state.busy = value; refreshShell(); }
+function setBusy(value) { state.busy = value; refreshShell(); if (!value && resumeNeeded) scheduleResume(); }
 function refreshShell() {
  heading.replaceChildren(header({session: state.session, admin: config?.ADMIN_USERNAME, busy: state.busy,
   onHome: () => navigate('home'), onAdmin: () => navigate('admin'), onLogout: () => void perform(logout), onForget: () => void perform(forget)}));
  messages.replaceChildren(banner({offline: state.activated && !state.online, message: state.notice, busy: state.busy,
-  onRetry: () => void perform(async () => { await connect(); if (!state.dirty) await render(); }),
+  onRetry: () => void perform(async () => { await connect(); if (!editing() && !state.dirty) await render(); }),
   onUpdate: waitingWorker ? () => void updateApp() : null,
   pending: pendingTask ? {saving: pendingTask.status === 'saving', conflict: pendingTask.error === 'conflict', reload: () => void perform(reloadConflict), error: pendingTask.error ? errorText(new Error(pendingTask.error)) : '',
    retry: () => { if (state.online && !state.dirty && !state.busy) void runPending(); },
-   edit: () => navigate('edit/' + pendingTask.operation.id), discard: () => void discardTask()} : null}));
+   edit: () => navigate('edit/' + pendingTask.operation.id), discard: () => void perform(discardTask)} : null}));
  screen?.setOnline?.(state.online && !state.busy);
 }
 async function loadConfig() {
@@ -58,14 +58,22 @@ async function endSession(all = false) {
  await clearCache(all ? null : previous ? ownerKey(previous) : null);
 }
 async function logout() {
- if (state.session) pendingTask ??= await readPending(ownerKey(state.session));
+ if (!state.session) return;
+ return withOwnerLock(ownerKey(state.session), logoutLocked);
+}
+async function logoutLocked() {
+ if (state.session) pendingTask = await readPending(ownerKey(state.session));
  if (pendingTask) { state.notice = t('pendingLeave'); return; }
  if (state.dirty && !await confirmDialog(t('discard'))) return;
  await endSession();
  navigate('login');
 }
 async function forget() {
- if (state.session) pendingTask ??= await readPending(ownerKey(state.session));
+ if (!state.session) return forgetLocked();
+ return withOwnerLock(ownerKey(state.session), forgetLocked);
+}
+async function forgetLocked() {
+ if (state.session) pendingTask = await readPending(ownerKey(state.session));
  if (pendingTask) { state.notice = t('pendingLeave'); return; }
  if (!await confirmDialog(t('confirmForget'))) return;
  state.activated = false; state.online = false;
@@ -82,7 +90,7 @@ async function failure(error) {
 async function perform(action) {
  if (state.busy) return;
  setBusy(true);
- try { await action(); } catch (error) { await failure(error); state.notice = errorText(error); }
+ try { if (syncing) await syncing; await action(); } catch (error) { await failure(error); state.notice = errorText(error); }
  finally { setBusy(false); }
 }
 async function connect(refreshConfig = true) {
@@ -115,9 +123,9 @@ function visibleRecords() {
 async function refreshRecords() {
  if (!repository || syncing || pendingTask?.status === 'saving') return syncing;
  const repo = repository, epoch = state.epoch;
- syncing = repo.sync().then(records => {
+ syncing = withOwnerLock(ownerKey(state.session), () => repo.sync()).then(records => {
   if (epoch === state.epoch) state.records = records;
- }).catch(async error => { if (epoch === state.epoch) await failure(error); }).finally(() => { syncing = null; });
+ }).catch(async error => { if (epoch === state.epoch && error.message !== 'pendingElsewhere') await failure(error); }).finally(() => { syncing = null; });
  return syncing;
 }
 async function afterMutation(warning) {
@@ -125,46 +133,74 @@ async function afterMutation(warning) {
  // Local commit already happened. Reconcile the rest of the library without blocking navigation.
  void refreshRecords().then(() => { if (!state.dirty && !state.busy && route().name === 'home') void render(); });
 }
-async function queueSave(draft, original) {
+async function queueSave(draft, original, expected) {
+ if (syncing) await syncing;
+ return withOwnerLock(ownerKey(state.session), async () => {
+  await checkPending();
+  if (taskIdentity(pendingTask) !== expected) throw new Error('pendingElsewhere');
+  await queueSaveLocked(draft, original);
+ });
+}
+async function queueSaveLocked(draft, original) {
  if (pendingTask?.error === 'conflict') throw new Error('conflict');
  if (!state.online || pendingTask?.status === 'saving') throw new Error('network');
  const operation = {id: original?.data.id ?? pendingTask?.operation.id ?? crypto.randomUUID(), time: new Date().toISOString(), imageVersion: crypto.randomUUID()};
  const task = {token: pendingTask?.token ?? crypto.randomUUID(), draft: structuredClone(draft), original: original ? structuredClone(original) : null, operation, status: 'waiting'};
  await storePending(ownerKey(state.session), task); // Durable before leaving the editor.
  pendingTask = task; state.dirty = false; state.notice = '';
- navigate('recipe/' + operation.id); void runPending();
+ navigate('recipe/' + operation.id); setTimeout(() => void runPending(), 0);
 }
 async function runPending() {
+ if (!pendingTask || uploading || !state.session) return;
+ if (syncing) await syncing;
+ try { await withOwnerLock(ownerKey(state.session), async () => { await checkPending(); await runPendingLocked(); }); }
+ catch (error) { state.notice = errorText(error); refreshShell(); }
+}
+const taskIdentity = task => task ? task.token + ':' + task.operation.time : '';
+async function checkPending() {
+ const stored = await readPending(ownerKey(state.session));
+ if ((stored?.token ?? null) !== (pendingTask?.token ?? null) || (stored?.operation.time ?? null) !== (pendingTask?.operation.time ?? null)) {
+  pendingTask = stored; refreshShell(); throw new Error('pendingElsewhere');
+ }
+ pendingTask = stored;
+ if (pendingTask?.status === 'saving') pendingTask.status = 'failed';
+}
+async function runPendingLocked() {
  if (!pendingTask || pendingTask.status === 'saving' || pendingTask.error === 'conflict' || !state.online) return;
  const task = pendingTask, epoch = state.epoch, owner = ownerKey(state.session), repo = repository;
- task.status = 'saving'; task.error = ''; refreshShell();
+ uploading = true; task.status = 'saving'; task.error = ''; refreshShell();
  try {
-  if (syncing) await syncing;
+  await storePending(owner, task);
   if (epoch !== state.epoch) return;
   const {record, warning} = await repo.save(task.draft, task.original, task.operation);
   if (epoch !== state.epoch || task !== pendingTask) return;
   state.records = [...state.records.filter(row => row.data.id !== record.data.id), record];
   await deletePending(owner); pendingTask = null;
-  await afterMutation(warning);
+  state.notice = warning ? t(warning) : t('saved');
+  setTimeout(() => void afterMutation(warning), 0);
  } catch (error) {
   if (epoch !== state.epoch || task !== pendingTask) return;
   task.status = 'failed'; task.error = error.message;
   try { await storePending(owner, task); } catch { state.notice = t('storage'); }
   await failure(error);
  } finally {
-  refreshShell();
+  uploading = false; refreshShell(); if (resumeNeeded) scheduleResume();
   if (epoch === state.epoch && !state.dirty && !state.busy && ['home', 'recipe'].includes(route().name)) void render();
  }
 }
 async function discardTask() {
  if (!pendingTask || pendingTask.status === 'saving' || !await confirmDialog(t('discardPending'))) return;
- await deletePending(ownerKey(state.session)); pendingTask = null; state.dirty = false; state.notice = ''; navigate('home'); await render();
+ await withOwnerLock(ownerKey(state.session), async () => { await checkPending(); await deletePending(ownerKey(state.session)); pendingTask = null; state.dirty = false; state.notice = ''; });
+ navigate('home'); await render();
 }
 async function reloadConflict() {
+ if (syncing) await syncing;
+ return withOwnerLock(ownerKey(state.session), async () => { await checkPending(); await reloadConflictLocked(); });
+}
+async function reloadConflictLocked() {
  if (!pendingTask || pendingTask.error !== 'conflict' || !state.online) return;
  const task = pendingTask, repo = repository, epoch = state.epoch, owner = ownerKey(state.session);
  // Fetch first: a failed refresh must leave a recoverable, explicitly blocked task.
- if (syncing) await syncing;
  const records = await repo.sync();
  if (epoch !== state.epoch || task !== pendingTask) return;
  await deletePending(owner);
@@ -248,13 +284,14 @@ async function render() {
    }
    if (current.name === 'recipe') next = recipeView({data: original.data, online: state.online && !pendingTask, onBack: () => navigate('home'), onEdit: () => navigate('edit/' + current.id), onDelete: () => void perform(async () => {
     if (!await confirmDialog(t('confirmDelete'))) return;
-    const warning = await repository.remove(original); state.records = state.records.filter(row => row.data.id !== original.data.id); await afterMutation(warning); if (!warning) state.notice = t('deleted'); navigate('home');
+    const warning = await withOwnerLock(ownerKey(state.session), async () => { if (await readPending(ownerKey(state.session))) throw new Error('pendingElsewhere'); return repository.remove(original); }); state.records = state.records.filter(row => row.data.id !== original.data.id); await afterMutation(warning); if (!warning) state.notice = t('deleted'); navigate('home');
    })});
    else {
     if (!state.online) { history.replaceState(null, '', '#/home'); return render(); }
     if (pendingTask?.error === 'conflict') { history.replaceState(null, '', '#/recipe/' + pendingTask.operation.id); return render(); }
     const recovering = Boolean(pendingTask && pendingTask.status !== 'saving' && pendingTask.operation.id === current.id);
     if (pendingTask && !recovering) { history.replaceState(null, '', '#/home'); return render(); }
+    const editorTask = taskIdentity(pendingTask);
     const draft = recovering ? structuredClone(pendingTask.draft) : original ? {...original.data} : blankRecipe();
     if (recovering) original = pendingTask.original;
     let imageURL;
@@ -263,9 +300,9 @@ async function render() {
     next = recipeEdit({draft, isNew: !original, online: state.online, imageURL, initialError: recovering ? pendingTask.error : '',
      onBusy: setBusy, onDirty: () => { state.dirty = true; }, onPhoto: editPhoto,
      onCancel: () => navigate(original ? 'recipe/' + current.id : 'home'),
-     onReload: async () => { if (!await confirmDialog(t('discard'))) return; state.dirty = false; if (pendingTask) { await deletePending(ownerKey(state.session)); pendingTask = null; } state.records = state.records.filter(row => row.data.id !== current.id); await render(); },
+     onReload: () => void perform(reloadConflict),
      onSave: async draft => {
-      try { await queueSave(draft, original); }
+      try { await queueSave(draft, original, editorTask); }
       catch (error) { await failure(error); throw error; }
      }
     });
@@ -283,6 +320,33 @@ async function render() {
   }).catch(() => {});
  }
 }
+let resumeTimer, resuming = null, resumeNeeded = false;
+const editing = () => ['new', 'edit'].includes(route().name);
+function scheduleResume() {
+ clearTimeout(resumeTimer); resumeTimer = setTimeout(() => void resumeApp(), 150);
+}
+async function resumeApp() {
+ if (resuming) return resuming;
+ if (!state.session || !repository || document.visibilityState === 'hidden') return;
+ if (state.busy || uploading) { resumeNeeded = true; return; }
+ resumeNeeded = false;
+ const epoch = state.epoch, hash = location.hash;
+ resuming = (async () => {
+  try {
+   await withOwnerLock(ownerKey(state.session), async () => {
+    pendingTask = await readPending(ownerKey(state.session));
+    if (pendingTask?.status === 'saving') { pendingTask.status = 'failed'; await storePending(ownerKey(state.session), pendingTask); }
+   });
+   await connect(false);
+   if (epoch === state.epoch && hash === location.hash && !editing() && !state.dirty && !state.busy) {
+    if (route().name === 'recipe' && !visibleRecords().some(row => row.data.id === route().id)) history.replaceState(null, '', '#/home');
+    await render();
+   }
+  } catch (error) { if (error.message !== 'pendingElsewhere') await failure(error); }
+  finally { refreshShell(); }
+ })().finally(() => { resuming = null; });
+ return resuming;
+}
 window.addEventListener('hashchange', async () => {
  if (routing || state.busy) { history.replaceState(null, '', lastHash || '#/home'); return; }
  routing = true;
@@ -292,8 +356,11 @@ window.addEventListener('hashchange', async () => {
  } finally { routing = false; }
 });
 window.addEventListener('beforeunload', event => { if (state.dirty || state.busy || pendingTask) { event.preventDefault(); event.returnValue = ''; } });
-window.addEventListener('offline', () => { state.online = false; refreshShell(); if (!state.dirty && !state.busy) void render(); });
-window.addEventListener('online', () => { if (!state.busy) void perform(async () => { await connect(); if (!state.dirty) await render(); }); });
+window.addEventListener('offline', () => { state.online = false; refreshShell(); if (!editing() && !state.dirty && !state.busy) void render(); });
+window.addEventListener('online', scheduleResume);
+window.addEventListener('focus', scheduleResume);
+window.addEventListener('pageshow', scheduleResume);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleResume(); });
 window.addEventListener('storage', event => { if (event.key?.endsWith(':session') && currentSession()?.accountId !== state.session?.accountId) location.reload(); });
 async function updateApp() {
  if (pendingTask) { state.notice = t('pendingLeave'); refreshShell(); return; }
@@ -324,7 +391,7 @@ async function boot() {
   }
   if (state.session) {
    await render(); await setupWorker();
-   void connect(false).then(() => { if (!state.dirty && !state.busy) void render(); });
+   void connect(false).then(() => { if (!editing() && !state.dirty && !state.busy) void render(); });
   } else { await connect(false); await render(); await setupWorker(); }
  } catch (error) {
   incoming = null; await failure(error);

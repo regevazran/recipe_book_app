@@ -62,7 +62,7 @@ export async function storePending(owner, task) {
   const store = tx.objectStore('pending'), request = store.get(owner);
   request.onsuccess = () => {
    if (request.result && request.result.task.token !== task.token) { done(false); return; }
-   store.put({owner, task}); done(true);
+   try { store.put({owner, task}); done(true); } catch { tx.abort(); }
   };
  });
  if (!written) throw new Error('pendingElsewhere');
@@ -71,3 +71,12 @@ export const deletePending = owner => transaction(['pending'], 'readwrite', tx =
 export const readPending = owner => transaction(['pending'], 'readonly', (tx, done) => {
  const request = tx.objectStore('pending').get(owner); request.onsuccess = () => done(request.result?.task ?? null);
 });
+
+// Serialize a user's writes across tabs. Locks are released by the browser on close/crash.
+export async function withOwnerLock(owner, action) {
+ if (!navigator.locks?.request) throw new Error('browserUpdate');
+ return navigator.locks.request(namespace + ':write:' + owner, {ifAvailable: true}, lock => {
+  if (!lock) throw new Error('pendingElsewhere');
+  return action();
+ });
+}

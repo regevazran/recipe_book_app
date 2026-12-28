@@ -12,7 +12,7 @@ export class Dropbox {
     const response = await tokenFetch('https://api.dropboxapi.com/oauth2/token', {
      method: 'POST', body: new URLSearchParams({grant_type: 'refresh_token', refresh_token: this.#refreshToken, client_id: this.appKey})
     });
-    if (!response.ok) throw new Error(response.status === 400 || response.status === 401 ? 'revoked' : 'api');
+    if (!response.ok) throw new Error(response.status === 400 || response.status === 401 ? 'revoked' : response.status === 429 ? 'rateLimited' : 'api');
     const data = await response.json();
     if (generation !== this.#generation || !data.access_token || !(Number(data.expires_in) > 0)) throw new Error('revoked');
     this.#token = data.access_token; this.#expires = Date.now() + Number(data.expires_in) * 1000;
@@ -38,13 +38,14 @@ export class Dropbox {
    }
    if (response.status === 429 && !rateRetried) { await waitForRetry(response); rateRetried = true; continue; }
    if (!response.ok) {
-    let code = response.status === 401 ? 'revoked' : 'api';
+    let code = response.status === 401 ? 'revoked' : response.status === 429 ? 'rateLimited' : response.status === 507 ? 'cloudStorage' : 'api';
     if (response.status === 409) {
      const payload = await response.json().catch(() => ({}));
      const tags = [];
      function collect(value) { if (!value || typeof value !== 'object') return; if (value['.tag']) tags.push(value['.tag']); for (const v of Object.values(value)) collect(v); }
      collect(payload.error);
      if (tags.includes('not_found')) code = 'missing';
+     else if (tags.includes('insufficient_space')) code = 'cloudStorage';
      else if (tags.includes('conflict') || tags.includes('incorrect_rev')) code = 'conflict';
     }
     throw new Error(code);
@@ -92,6 +93,7 @@ async function waitForRetry(response) {
  const value = response.headers.get('Retry-After');
  const seconds = Number(value);
  const delay = value === null ? 1000 : Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : Math.max(0, Date.parse(value) - Date.now());
+ if (delay > 30000) throw new Error('rateLimited');
  await new Promise(resolve => setTimeout(resolve, Number.isFinite(delay) ? delay : 1000));
 }
 export async function safeFetch(url, options) {
