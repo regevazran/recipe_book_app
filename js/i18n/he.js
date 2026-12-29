@@ -1,4 +1,7 @@
 export default {
+ remoteChanged: 'המתכון השתנה במכשיר אחר.', remoteDeleted: 'המתכון נמחק במכשיר אחר.',
+ refreshRecipe: 'רענון', backToRecipes: 'חזרה למתכונים',
+ discardForRefresh: 'למחוק את השינויים שלא נשמרו ולטעון את המתכון העדכני?',
  browserUpdate: 'נדרש דפדפן מעודכן לשמירה בטוחה בין חלונות.',
  rateLimited: 'יש יותר מדי בקשות כרגע. נסו שוב מאוחר יותר.',
  cloudStorage: 'האחסון בענן מלא. פנו מקום ונסו לשמור שוב.',

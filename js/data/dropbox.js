@@ -12,7 +12,8 @@ export class Dropbox {
     const response = await tokenFetch('https://api.dropboxapi.com/oauth2/token', {
      method: 'POST', body: new URLSearchParams({grant_type: 'refresh_token', refresh_token: this.#refreshToken, client_id: this.appKey})
     });
-    if (!response.ok) throw new Error(response.status === 400 || response.status === 401 ? 'revoked' : response.status === 429 ? 'rateLimited' : 'api');
+    if (response.status === 429) throw rateLimitError(response);
+    if (!response.ok) throw new Error(response.status === 400 || response.status === 401 ? 'revoked' : 'api');
     const data = await response.json();
     if (generation !== this.#generation || !data.access_token || !(Number(data.expires_in) > 0)) throw new Error('revoked');
     this.#token = data.access_token; this.#expires = Date.now() + Number(data.expires_in) * 1000;
@@ -38,6 +39,7 @@ export class Dropbox {
    }
    if (response.status === 429 && !rateRetried) { await waitForRetry(response); rateRetried = true; continue; }
    if (!response.ok) {
+    if (response.status === 429) throw rateLimitError(response);
     let code = response.status === 401 ? 'revoked' : response.status === 429 ? 'rateLimited' : response.status === 507 ? 'cloudStorage' : 'api';
     if (response.status === 409) {
      const payload = await response.json().catch(() => ({}));
@@ -89,12 +91,17 @@ export class Dropbox {
   }
  }
 }
-async function waitForRetry(response) {
+function retryDelay(response) {
  const value = response.headers.get('Retry-After');
  const seconds = Number(value);
  const delay = value === null ? 1000 : Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : Math.max(0, Date.parse(value) - Date.now());
- if (delay > 30000) throw new Error('rateLimited');
- await new Promise(resolve => setTimeout(resolve, Number.isFinite(delay) ? delay : 1000));
+ return Number.isFinite(delay) ? delay : 1000;
+}
+function rateLimitError(response) { return Object.assign(new Error('rateLimited'), {retryAfterMs: retryDelay(response)}); }
+async function waitForRetry(response) {
+ const delay = retryDelay(response);
+ if (delay > 30000) throw rateLimitError(response);
+ await new Promise(resolve => setTimeout(resolve, delay));
 }
 export async function safeFetch(url, options) {
  const controller = new AbortController();

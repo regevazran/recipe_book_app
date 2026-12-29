@@ -14,5 +14,6 @@ export function recipeView({data, online, onBack, onEdit, onDelete}) {
   const section = element('section'); section.append(element('h2', t('notes')), notes); root.append(section);
  }
  const actions = element('div', null, 'toolbar'); actions.append(button(t('edit'), onEdit, {disabled: !online}), button(t('delete'), onDelete, {disabled: !online})); root.append(actions);
+ root.setOnline = value => { actions.querySelectorAll('button').forEach(node => { node.disabled = !value; }); };
  return root;
 }

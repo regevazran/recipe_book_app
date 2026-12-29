@@ -20,7 +20,15 @@ import {t, errorText} from './i18n/index.js';
 // Consume the capability before loading config, routing, or any remote request.
 let incoming = consumeAccessFragment();
 const root = document.getElementById('app');
-const heading = element('div'), messages = element('div'), content = element('div'); root.replaceChildren(heading, messages, content);
+const heading = element('div'), messages = element('div'), content = element('div'), remoteMessage = element('aside'); root.replaceChildren(heading, messages, content, remoteMessage);
+remoteMessage.className = 'remote-update'; remoteMessage.setAttribute('aria-live', 'polite');
+// Leave room to scroll the last controls above the fixed notice, including after rotation.
+new ResizeObserver(() => {
+ const height = remoteMessage.getBoundingClientRect().height;
+ const padding = height ? `calc(${height}px + 2 * var(--space-medium) + env(safe-area-inset-bottom))` : '';
+ if (content.style.paddingBottom !== padding) content.style.paddingBottom = padding;
+}).observe(remoteMessage);
+let displayedRecipe = null, remoteMessageKey = '', pollTimer, pollDelay = 30000, pollNotBefore = 0, quietRunning = false;
 let config, client, repository, screen, generation = 0, imageURLs = [], observer, waitingWorker;
 let pendingTask = null, syncing = null, uploading = false;
 let lastHash = location.hash, routing = false, connecting;
@@ -40,7 +48,8 @@ function refreshShell() {
   pending: pendingTask ? {saving: pendingTask.status === 'saving', conflict: pendingTask.error === 'conflict', reload: () => void perform(reloadConflict), error: pendingTask.error ? errorText(new Error(pendingTask.error)) : '',
    retry: () => { if (state.online && !state.dirty && !state.busy) void runPending(); },
    edit: () => navigate('edit/' + pendingTask.operation.id), discard: () => void perform(discardTask)} : null}));
- screen?.setOnline?.(state.online && !state.busy);
+ screen?.setOnline?.(state.online && !state.busy && (!pendingTask || editing()));
+ refreshRemoteMessage(); schedulePoll();
 }
 async function loadConfig() {
  delete window.CONFIG;
@@ -52,7 +61,7 @@ async function loadConfig() {
  return validateConfig(window.CONFIG);
 }
 async function endSession(all = false) {
- pendingTask = null;
+ pendingTask = null; displayedRecipe = null; pollDelay = 30000; pollNotBefore = 0;
  const previous = state.session; state.epoch++; state.session = null; state.records = []; state.dirty = false;
  client?.clear(); client = null; repository = null; setSession(null);
  await clearCache(all ? null : previous ? ownerKey(previous) : null);
@@ -212,20 +221,23 @@ function releaseScreen() {
  screen?.dispose?.(); observer?.disconnect(); imageURLs.forEach(url => URL.revokeObjectURL(url)); imageURLs = [];
 }
 async function mountPhotos(records, token) {
+ observer?.disconnect();
  const lookup = new Map(records.map(row => [row.data.id, row.data]));
  const loader = async node => {
-  const data = lookup.get(node.dataset.image); if (!data || !repository) return;
+  const data = lookup.get(node.dataset.image); if (!data || !repository || node.dataset.loadingPhoto) return;
+  node.dataset.loadingPhoto = 'true';
   try {
    const blob = pendingTask?.operation.id === data.id && pendingTask.draft.photo ? pendingTask.draft.photo.blob : await repository.photo(data, state.online);
    if (!blob || token !== generation || !node.isConnected) return;
    const url = URL.createObjectURL(blob); imageURLs.push(url);
    const image = element('img', null, 'recipe-image'); image.src = url; image.alt = data.title; image.loading = 'lazy'; node.replaceChildren(image);
   } catch { /* A photo that is not cached remains a placeholder. */ }
+  finally { delete node.dataset.loadingPhoto; }
  };
  if ('IntersectionObserver' in window) {
   observer = new IntersectionObserver(entries => { for (const entry of entries) if (entry.isIntersecting) { observer.unobserve(entry.target); void loader(entry.target); } });
-  content.querySelectorAll('[data-image]').forEach(node => observer.observe(node));
- } else content.querySelectorAll('[data-image]').forEach(node => void loader(node));
+  content.querySelectorAll('[data-image]:not(:has(img))').forEach(node => observer.observe(node));
+ } else content.querySelectorAll('[data-image]:not(:has(img))').forEach(node => void loader(node));
 }
 async function render() {
  const token = ++generation; let current = route();
@@ -234,8 +246,8 @@ async function render() {
   || (state.session && ['login', 'access'].includes(current.name)) || (current.name === 'admin' && state.session?.username !== config.ADMIN_USERNAME)) {
   history.replaceState(null, '', '#/' + fallback); current = {name: fallback};
  }
- lastHash = location.hash; releaseScreen(); screen = null; content.replaceChildren(element('p', t('loading'))); refreshShell();
- let next, displayed = visibleRecords(), photoRecord;
+ lastHash = location.hash; releaseScreen(); screen = null; displayedRecipe = null; content.replaceChildren(element('p', t('loading'))); refreshShell();
+ let next, displayed = visibleRecords(), photoRecord, recipeSnapshot = null;
  try {
   if (current.name === 'access') next = accessScreen({onActivate: async code => {
    setBusy(true);
@@ -280,7 +292,7 @@ async function render() {
       original = state.records.find(row => row.data.id === current.id);
      }
     }
-    if (!original) throw new Error('missing'); displayed = [original];
+    if (!original) throw new Error('missing'); displayed = [original]; recipeSnapshot = {id: current.id, rev: original.rev};
    }
    if (current.name === 'recipe') next = recipeView({data: original.data, online: state.online && !pendingTask, onBack: () => navigate('home'), onEdit: () => navigate('edit/' + current.id), onDelete: () => void perform(async () => {
     if (!await confirmDialog(t('confirmDelete'))) return;
@@ -312,13 +324,79 @@ async function render() {
   await failure(error); next = element('section', null, 'panel stack'); next.append(element('p', errorText(error), 'error'), button(t('back'), () => navigate('home')));
  }
  if (token !== generation) { next?.dispose?.(); return; }
- screen = next; content.replaceChildren(screen); refreshShell(); void mountPhotos(displayed, token);
+ screen = next; displayedRecipe = recipeSnapshot; content.replaceChildren(screen); refreshShell(); void mountPhotos(displayed, token);
  if (photoRecord) {
   void repository.photo(photoRecord, state.online).then(blob => {
    if (!blob || token !== generation || !next.isConnected) return;
    const url = URL.createObjectURL(blob); imageURLs.push(url); next.setPhoto?.(url);
   }).catch(() => {});
  }
+}
+function remoteChange() {
+ const current = route();
+ if (!state.session || !displayedRecipe || !['recipe', 'edit'].includes(current.name) || current.id !== displayedRecipe.id || pendingTask) return null;
+ const fresh = state.records.find(row => row.data.id === current.id);
+ return fresh?.rev === displayedRecipe.rev ? null : {id: current.id, deleted: !fresh};
+}
+function refreshRemoteMessage() {
+ const change = remoteChange(), key = change ? `${generation}:${change.id}:${change.deleted}` : '';
+ if (key !== remoteMessageKey) {
+  remoteMessageKey = key; remoteMessage.replaceChildren();
+  if (change) {
+   const box = element('div', null, 'banner toolbar');
+   box.append(element('span', t(change.deleted ? 'remoteDeleted' : 'remoteChanged')),
+    button(t(change.deleted ? 'backToRecipes' : 'refreshRecipe'), () => void perform(reloadRemoteRecipe)));
+   remoteMessage.append(box);
+  }
+ }
+ const action = remoteMessage.querySelector('button');
+ if (action && action.disabled !== (state.busy || !state.online)) action.disabled = state.busy || !state.online;
+}
+async function reloadRemoteRecipe() {
+ const change = remoteChange(); if (!change || !state.online) return;
+ if (state.dirty && !await confirmDialog(t('discardForRefresh'))) return;
+ const epoch = state.epoch, token = generation, repo = repository, owner = ownerKey(state.session);
+ await withOwnerLock(owner, async () => {
+  // Fetch before discarding a draft. Another tab's pending save must stay untouched.
+  if (await readPending(owner)) throw new Error('pendingElsewhere');
+  const records = await repo.sync();
+  if (epoch !== state.epoch || token !== generation) return;
+  state.records = records; state.dirty = false; state.notice = '';
+  history.replaceState(null, '', '#/' + (records.some(row => row.data.id === change.id) ? 'recipe/' + change.id : 'home'));
+  await render();
+ });
+}
+function schedulePoll() {
+ if (!state.session || !state.online || !navigator.onLine || document.visibilityState === 'hidden') {
+  clearTimeout(pollTimer); pollTimer = null; return;
+ }
+ if (pollTimer || quietRunning) return;
+ pollTimer = setTimeout(async () => { pollTimer = null; await quietSync(); schedulePoll(); }, Math.min(2147483647, Math.max(pollDelay, pollNotBefore - Date.now())));
+}
+async function quietSync() {
+ if (syncing || connecting || quietRunning || state.busy || uploading || pendingTask || !state.session || !repository
+  || !state.online || !navigator.onLine || document.visibilityState === 'hidden' || Date.now() < pollNotBefore) return;
+ const epoch = state.epoch, repo = repository, session = state.session, activeClient = client;
+ quietRunning = true; clearTimeout(pollTimer); pollTimer = null;
+ syncing = withOwnerLock(ownerKey(session), async () => {
+  if (await readPending(ownerKey(session))) return;
+  await verifySession(activeClient, session);
+  const records = await repo.sync();
+  if (epoch !== state.epoch) return;
+  state.records = records; pollDelay = 30000; pollNotBefore = 0;
+  if (document.visibilityState !== 'hidden' && !state.busy) {
+   if (route().name === 'home' && screen?.updateRecords?.(records)) void mountPhotos(records, generation);
+   refreshRemoteMessage();
+  }
+ }).catch(async error => {
+  if (epoch !== state.epoch) return;
+  if (['invalid', 'revoked', 'sessionExpired'].includes(error.message)) await failure(error);
+  else if (error.message !== 'pendingElsewhere') {
+   pollDelay = Math.min(pollDelay * 2, 300000);
+   if (error.retryAfterMs) pollNotBefore = Date.now() + error.retryAfterMs;
+  }
+ }).finally(() => { syncing = null; quietRunning = false; schedulePoll(); });
+ return syncing;
 }
 let resumeTimer, resuming = null, resumeNeeded = false;
 const editing = () => ['new', 'edit'].includes(route().name);
@@ -330,6 +408,7 @@ async function resumeApp() {
  if (!state.session || !repository || document.visibilityState === 'hidden') return;
  if (state.busy || uploading) { resumeNeeded = true; return; }
  resumeNeeded = false;
+ if (state.online && !pendingTask) { await quietSync(); return; }
  const epoch = state.epoch, hash = location.hash;
  resuming = (async () => {
   try {
@@ -339,8 +418,10 @@ async function resumeApp() {
    });
    await connect(false);
    if (epoch === state.epoch && hash === location.hash && !editing() && !state.dirty && !state.busy) {
-    if (route().name === 'recipe' && !visibleRecords().some(row => row.data.id === route().id)) history.replaceState(null, '', '#/home');
-    await render();
+    if (displayedRecipe && !pendingTask) refreshRemoteMessage();
+    else if (route().name === 'home' && screen?.updateRecords) {
+     if (screen.updateRecords(visibleRecords())) void mountPhotos(visibleRecords(), generation);
+    } else await render();
    }
   } catch (error) { if (error.message !== 'pendingElsewhere') await failure(error); }
   finally { refreshShell(); }
@@ -356,11 +437,11 @@ window.addEventListener('hashchange', async () => {
  } finally { routing = false; }
 });
 window.addEventListener('beforeunload', event => { if (state.dirty || state.busy || pendingTask) { event.preventDefault(); event.returnValue = ''; } });
-window.addEventListener('offline', () => { state.online = false; refreshShell(); if (!editing() && !state.dirty && !state.busy) void render(); });
+window.addEventListener('offline', () => { state.online = false; refreshShell(); });
 window.addEventListener('online', scheduleResume);
 window.addEventListener('focus', scheduleResume);
 window.addEventListener('pageshow', scheduleResume);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleResume(); });
+document.addEventListener('visibilitychange', () => { schedulePoll(); if (document.visibilityState === 'visible') scheduleResume(); });
 window.addEventListener('storage', event => { if (event.key?.endsWith(':session') && currentSession()?.accountId !== state.session?.accountId) location.reload(); });
 async function updateApp() {
  if (pendingTask) { state.notice = t('pendingLeave'); refreshShell(); return; }
