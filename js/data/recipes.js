@@ -19,14 +19,22 @@ export class Recipes {
   const old = new Map((await listCached(this.owner)).map(row => [row.data.id, row]));
   let entries;
   try { entries = await this.client.list(this.base + '/recipes'); } catch (error) { if (error.message !== 'missing') throw error; entries = []; }
-  const records = [];
-  for (const entry of entries) {
-   if (entry['.tag'] !== 'file' || !entry.name.endsWith('.json')) continue;
-   const id = entry.name.slice(0, -5); if (!validId(id)) continue;
-   const prior = old.get(id);
-   records.push(prior?.rev === entry.rev ? prior : await this.get(id));
-  }
-  this.checkActive(); await replaceCached(this.owner, records); return records;
+  const files = entries.filter(entry => entry['.tag'] === 'file' && entry.name.endsWith('.json') && validId(entry.name.slice(0, -5)));
+  const records = new Array(files.length); let next = 0, failed = null, changed = files.length !== old.size;
+  // Bound network pressure. After a failure, drain in-flight reads before releasing the owner's lock.
+  const worker = async () => {
+   while (!failed && next < files.length) {
+    const index = next++, entry = files[index], id = entry.name.slice(0, -5), prior = old.get(id);
+    try {
+     this.checkActive();
+     if (prior?.rev === entry.rev) records[index] = prior;
+     else { changed = true; records[index] = await this.get(id); }
+    } catch (error) { failed ??= error; }
+   }
+  };
+  await Promise.all(Array.from({length: Math.min(4, files.length)}, worker));
+  if (failed) throw failed;
+  this.checkActive(); if (changed) await replaceCached(this.owner, records); return records;
  }
  async photo(data, online) {
   if (!data.imageVersion) return null;
