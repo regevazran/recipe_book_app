@@ -1,14 +1,22 @@
+import {safeSourceURL} from '../../data/recipes.js';
+import {tagPicker} from '../components/tags.js';
 import {ingredientList} from '../components/ingredient-list.js';
 import {growingText} from '../components/growing-text.js';
 import {element, field, button} from '../dom.js';
 import {t, errorText} from '../../i18n/index.js';
-export function recipeEdit({draft, isNew, online, imageURL, onSave, onCancel, onReload, onPhoto, onDirty, onBusy, initialError}) {
+export function recipeEdit({tags = [], draft, isNew, online, imageURL, onSave, onCancel, onReload, onPhoto, onDirty, onBusy, initialError}) {
  const root = element('section', null, 'panel stack'); root.append(element('h1', t(isNew ? 'addRecipe' : 'edit')));
  const form = element('form', null, 'stack'); form.noValidate = true;
  const title = field(t('recipeTitle'), {value: draft.title});
  const ingredients = ingredientList(draft.ingredients, onDirty);
  const steps = growingText('steps', draft.steps.join('\n'), onDirty, {numbered: true});
  const notes = growingText('notes', draft.notes, onDirty);
+ const source = field(t('source'), {value: draft.source ?? ''});
+ const sourceUrl = field(t('sourceUrl'), {type: 'url', value: draft.sourceUrl ?? ''}); sourceUrl.input.dir = 'ltr';
+ const prepMinutes = field(t('prepMinutes'), {type: 'number', value: draft.prepMinutes ?? ''}); prepMinutes.input.min = '1'; prepMinutes.input.step = '1';
+ const servings = field(t('servings'), {type: 'number', value: draft.servings ?? ''}); servings.input.min = '0'; servings.input.step = 'any';
+ const picker = tagPicker(tags, draft.tagIds ?? [], onDirty);
+ for (const item of [source, sourceUrl, prepMinutes, servings]) item.input.addEventListener('input', onDirty);
  const photo = field(t('photo'), {type: 'file'}); photo.input.accept = 'image/*';
  const preview = element('div', null, 'photo-preview'); let previewURL = imageURL, ownedURL = null, busy = false;
  function showPreview() { preview.replaceChildren(); adjust.hidden = !previewURL; if (previewURL) { const image = element('img', null, 'recipe-image'); image.src = previewURL; image.alt = t('photo'); preview.append(image); } }
@@ -22,7 +30,7 @@ export function recipeEdit({draft, isNew, online, imageURL, onSave, onCancel, on
  const cancel = button(t('cancel'), onCancel);
  const reload = button(t('reload'), onReload); reload.hidden = initialError !== 'conflict';
  const actions = element('div', null, 'toolbar'); actions.append(submit, cancel, reload);
- form.append(title.label, photo.label, preview, adjust, remove, ingredients, steps.label, notes.label, status, actions); root.append(form);
+ form.append(title.label, picker, source.label, sourceUrl.label, prepMinutes.label, servings.label, photo.label, preview, adjust, remove, ingredients, steps.label, notes.label, status, actions); root.append(form);
  function controls() {
   form.querySelectorAll('input,textarea,button').forEach(node => node.disabled = busy);
   form.querySelectorAll('input,textarea').forEach(node => node.disabled = busy || !online);
@@ -51,6 +59,12 @@ export function recipeEdit({draft, isNew, online, imageURL, onSave, onCancel, on
   const lines = value => value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   Object.assign(draft, {title: title.input.value, ingredients: ingredients.values(), steps: lines(steps.input.value), notes: notes.input.value});
   if (!draft.title.trim()) { status.textContent = t('titleRequired'); title.input.focus(); return; }
+  const url = sourceUrl.input.value.trim();
+  const minutes = prepMinutes.input.value === '' ? null : Number(prepMinutes.input.value);
+  const portions = servings.input.value === '' ? null : Number(servings.input.value);
+  if (url && !safeSourceURL(url)) { status.textContent = t('sourceUrlInvalid'); sourceUrl.input.focus(); return; }
+  if (prepMinutes.input.validity.badInput || servings.input.validity.badInput || (minutes !== null && (!Number.isInteger(minutes) || minutes <= 0)) || (portions !== null && (!Number.isFinite(portions) || portions <= 0))) { status.textContent = t('recipeNumbersInvalid'); return; }
+  Object.assign(draft, {tagIds: picker.values(), source: source.input.value.trim(), sourceUrl: url, prepMinutes: minutes, servings: portions});
   setBusy(true); status.textContent = t('working');
   try { await onSave(draft); }
   catch (error) { status.textContent = errorText(error); reload.hidden = error.message !== 'conflict'; }

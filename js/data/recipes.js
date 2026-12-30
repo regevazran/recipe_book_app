@@ -1,3 +1,4 @@
+import {Tags} from './tags.js';
 import {validId, verifySession} from './auth.js';
 import {ownerKey, listCached, replaceCached, cachedPhoto, cachePhoto} from './cache.js';
 export function validateRecipe(data) {
@@ -7,15 +8,21 @@ export function validateRecipe(data) {
   || (data.imageExt !== null && !['webp', 'jpg'].includes(data.imageExt))
   || (data.imageExt !== null && !validId(data.imageVersion))
   || (data.imageExt === null && data.imageVersion !== null)) throw new Error('schema');
+ if (data.favorite !== undefined && typeof data.favorite !== 'boolean') throw new Error('schema');
+ if (data.tagIds !== undefined && (!Array.isArray(data.tagIds) || !data.tagIds.every(validId))) throw new Error('schema');
+ if (['source', 'sourceUrl'].some(key => data[key] !== undefined && typeof data[key] !== 'string')) throw new Error('schema');
+ if (data.sourceUrl && !safeSourceURL(data.sourceUrl)) throw new Error('sourceUrlInvalid');
+ if (['prepMinutes', 'servings'].some(key => data[key] != null && (!Number.isFinite(data[key]) || data[key] <= 0 || (key === 'prepMinutes' && !Number.isInteger(data[key]))))) throw new Error('recipeNumbersInvalid');
  return data;
 }
 export class Recipes {
- constructor(client, session, isActive) { this.client = client; this.session = session; this.active = isActive; this.owner = ownerKey(session); this.base = '/users/' + session.username; }
+ constructor(client, session, isActive) { this.client = client; this.session = session; this.active = isActive; this.owner = ownerKey(session); this.base = '/users/' + session.username; this.tags = new Tags(client, session, isActive); }
  checkActive() { if (!this.active()) throw new Error('sessionExpired'); }
  path(id) { if (!validId(id)) throw new Error('missing'); return this.base + '/recipes/' + id + '.json'; }
  imagePath(data) { return this.base + '/images/' + data.id + '-' + data.imageVersion + '.' + data.imageExt; }
  async get(id) { const row = await this.client.downloadJSON(this.path(id)); validateRecipe(row.data); if (row.data.id !== id) throw new Error('schema'); return row; }
  async sync() {
+  const catalog = await this.tags.fetch();
   const old = new Map((await listCached(this.owner)).map(row => [row.data.id, row]));
   let entries;
   try { entries = await this.client.list(this.base + '/recipes'); } catch (error) { if (error.message !== 'missing') throw error; entries = []; }
@@ -34,7 +41,7 @@ export class Recipes {
   };
   await Promise.all(Array.from({length: Math.min(4, files.length)}, worker));
   if (failed) throw failed;
-  this.checkActive(); if (changed) await replaceCached(this.owner, records); return records;
+  this.checkActive(); if (changed) await replaceCached(this.owner, records); await this.tags.accept(catalog); return records;
  }
  async photo(data, online) {
   if (!data.imageVersion) return null;
@@ -100,3 +107,7 @@ export class Recipes {
  }
 }
 export function blankRecipe() { return {schemaVersion: 1, title: '', ingredients: [], steps: [], notes: '', imageExt: null, imageVersion: null}; }
+
+export function safeSourceURL(value) {
+ try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null; } catch { return null; }
+}

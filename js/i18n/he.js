@@ -1,4 +1,11 @@
 export default {
+ favoriteAdd: 'הוספה למועדפים', favoriteRemove: 'הסרה מהמועדפים', favoritesOnly: 'מועדפים בלבד',
+ tags: 'תגיות', editTags: 'עריכת תגיות', addTag: 'הוספת תגית', tagName: 'שם התגית', tagsSaved: 'התגיות נשמרו.',
+ tagsInvalid: 'יש להזין שמות תגיות ייחודיים באורך של עד 80 תווים.', tagsConflict: 'התגיות השתנו במכשיר אחר. סגרו ופתחו את עריכת התגיות מחדש.',
+ confirmTagDelete: 'למחוק את התגית? המתכונים יישארו בספר.', noFilterResults: 'אין מתכונים שמתאימים לסינון שנבחר.',
+ source: 'מקור', sourceUrl: 'קישור למקור', prepMinutes: 'זמן הכנה בדקות', servings: 'מספר מנות',
+ sourceUrlInvalid: 'יש להזין קישור מלא שמתחיל ב־https:// או http://, ללא שם משתמש או סיסמה.',
+ recipeNumbersInvalid: 'זמן ההכנה צריך להיות מספר שלם חיובי ומספר המנות צריך להיות חיובי.',
  searchTitle: 'חיפוש לפי שם מתכון', clearSearch: 'ניקוי חיפוש', noSearchResults: 'לא נמצאו מתכונים בשם הזה.',
  remoteChanged: 'המתכון השתנה במכשיר אחר.', remoteDeleted: 'המתכון נמחק במכשיר אחר.',
  refreshRecipe: 'רענון', backToRecipes: 'חזרה למתכונים',

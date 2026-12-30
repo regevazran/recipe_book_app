@@ -1,3 +1,4 @@
+import {editTagsDialog} from './ui/components/tags.js';
 import {consumeAccessFragment, savedCode, forgetCode, activate, restoreAccess} from './data/access.js';
 import {validateConfig} from './data/envelope.js';
 import {currentSession, setSession, register, login, verifySession, deleteUser} from './data/auth.js';
@@ -32,6 +33,7 @@ let displayedRecipe = null, remoteMessageKey = '', pollTimer, pollDelay = 30000,
 let config, client, repository, screen, generation = 0, imageURLs = [], observer, waitingWorker;
 let pendingTask = null, syncing = null, uploading = false;
 let lastHash = location.hash, routing = false, connecting, homeQuery = '';
+let homeFilters = {favorite: false, tags: []};
 const configIdentity = value => JSON.stringify([value.DROPBOX_APP_KEY, value.DROPBOX_TOKEN_ENVELOPE]);
 function makeRepository() {
  if (!state.session || !client) { repository = null; return; }
@@ -61,7 +63,7 @@ async function loadConfig() {
  return validateConfig(window.CONFIG);
 }
 async function endSession(all = false) {
- pendingTask = null; displayedRecipe = null; pollDelay = 30000; pollNotBefore = 0; homeQuery = '';
+ pendingTask = null; displayedRecipe = null; pollDelay = 30000; pollNotBefore = 0; homeQuery = ''; homeFilters = {favorite: false, tags: []};
  const previous = state.session; state.epoch++; state.session = null; state.records = []; state.dirty = false;
  client?.clear(); client = null; repository = null; setSession(null);
  await clearCache(all ? null : previous ? ownerKey(previous) : null);
@@ -116,6 +118,7 @@ async function connect(refreshConfig = true) {
    client ??= await restoreAccess(code, config); state.activated = true;
    if (state.session) await verifySession(client, state.session); else await client.check();
    state.online = true; state.notice = ''; makeRepository();
+   if (repository) await repository.tags.cached();
    if (state.session) await refreshRecords();
   } catch (error) { await failure(error); if (!state.notice) state.notice = errorText(error); }
   finally { refreshShell(); }
@@ -142,22 +145,49 @@ async function afterMutation(warning) {
  // Local commit already happened. Reconcile the rest of the library without blocking navigation.
  void refreshRecords().then(() => { if (!state.dirty && !state.busy && route().name === 'home') void render(); });
 }
-async function queueSave(draft, original, expected) {
+async function toggleFavorite(id, snapshot) {
+ if (!state.online || pendingTask || state.busy) return;
+ await perform(async () => {
+  const original = snapshot ?? state.records.find(row => row.data.id === id);
+  if (!original) throw new Error('missing');
+  await queueSave({...original.data, favorite: !original.data.favorite}, original, '', true);
+ });
+}
+async function manageTags() {
+ if (!state.online || pendingTask || state.busy) return;
+ await perform(async () => {
+  const repo = repository, owner = ownerKey(state.session);
+  const original = await withOwnerLock(owner, async () => {
+   if (await readPending(owner)) throw new Error('pendingElsewhere');
+   return repo.tags.fetch();
+  });
+  await editTagsDialog(original.data.tags, async tags => {
+   try {
+    const warning = await withOwnerLock(owner, async () => {
+     if (await readPending(owner)) throw new Error('pendingElsewhere');
+     return repo.tags.save(tags, original);
+    });
+    state.notice = t(warning ?? 'tagsSaved'); screen?.setTags?.(repo.tags.record.data.tags);
+   } catch (error) { await failure(error); throw error; }
+  });
+ });
+}
+async function queueSave(draft, original, expected, stay = false) {
  if (syncing) await syncing;
  return withOwnerLock(ownerKey(state.session), async () => {
   await checkPending();
   if (taskIdentity(pendingTask) !== expected) throw new Error('pendingElsewhere');
-  await queueSaveLocked(draft, original);
+  await queueSaveLocked(draft, original, stay);
  });
 }
-async function queueSaveLocked(draft, original) {
+async function queueSaveLocked(draft, original, stay) {
  if (pendingTask?.error === 'conflict') throw new Error('conflict');
  if (!state.online || pendingTask?.status === 'saving') throw new Error('network');
  const operation = {id: original?.data.id ?? pendingTask?.operation.id ?? crypto.randomUUID(), time: new Date().toISOString(), imageVersion: crypto.randomUUID()};
  const task = {token: pendingTask?.token ?? crypto.randomUUID(), draft: structuredClone(draft), original: original ? structuredClone(original) : null, operation, status: 'waiting'};
  await storePending(ownerKey(state.session), task); // Durable before leaving the editor.
  pendingTask = task; state.dirty = false; state.notice = '';
- navigate('recipe/' + operation.id); setTimeout(() => void runPending(), 0);
+ if (!stay) navigate('recipe/' + operation.id); setTimeout(() => void runPending(), 0);
 }
 async function runPending() {
  if (!pendingTask || uploading || !state.session) return;
@@ -260,13 +290,13 @@ async function render() {
     client ??= await restoreAccess(await savedCode(), config);
     const session = creating ? await register(client, config, username, password, confirmation) : await login(client, username, password);
     setSession(session); state.session = session; state.epoch++; makeRepository(); state.notice = '';
-    state.records = await listCached(ownerKey(session));
+    state.records = await listCached(ownerKey(session)); await repository.tags.cached();
     void refreshRecords().then(() => { if (!state.dirty && !state.busy && route().name === 'home') void render(); });
     navigate('home');
    } catch (error) { await failure(error); throw error; }
    finally { setBusy(false); }
   }});
-  else if (current.name === 'home') next = homeScreen({records: visibleRecords(), online: state.online && !pendingTask, query: homeQuery, onSearch: value => { homeQuery = value; }, onAdd: () => navigate('new'), onOpen: id => navigate('recipe/' + id)});
+  else if (current.name === 'home') next = homeScreen({tags: repository.tags.record.data.tags, filters: homeFilters, onFilters: value => { homeFilters = value; }, onFavorite: id => void toggleFavorite(id), onEditTags: () => void manageTags(), records: visibleRecords(), online: state.online && !pendingTask, query: homeQuery, onSearch: value => { homeQuery = value; }, onAdd: () => navigate('new'), onOpen: id => navigate('recipe/' + id)});
   else if (current.name === 'admin') {
    if (!state.online) throw new Error('network');
    const {data} = await verifySession(client, state.session);
@@ -294,7 +324,7 @@ async function render() {
     }
     if (!original) throw new Error('missing'); displayed = [original]; recipeSnapshot = {id: current.id, rev: original.rev};
    }
-   if (current.name === 'recipe') next = recipeView({data: original.data, online: state.online && !pendingTask, onBack: () => navigate('home'), onEdit: () => navigate('edit/' + current.id), onDelete: () => void perform(async () => {
+   if (current.name === 'recipe') next = recipeView({tags: repository.tags.record.data.tags, onFavorite: () => void toggleFavorite(current.id, original), data: original.data, online: state.online && !pendingTask, onBack: () => navigate('home'), onEdit: () => navigate('edit/' + current.id), onDelete: () => void perform(async () => {
     if (!await confirmDialog(t('confirmDelete'))) return;
     const warning = await withOwnerLock(ownerKey(state.session), async () => { if (await readPending(ownerKey(state.session))) throw new Error('pendingElsewhere'); return repository.remove(original); }); state.records = state.records.filter(row => row.data.id !== original.data.id); await afterMutation(warning); if (!warning) state.notice = t('deleted'); navigate('home');
    })});
@@ -309,7 +339,7 @@ async function render() {
     let imageURL;
     if (draft.photo) { imageURL = URL.createObjectURL(draft.photo.blob); imageURLs.push(imageURL); }
     else if (original?.data.imageVersion && draft.photo !== null) photoRecord = original.data;
-    next = recipeEdit({draft, isNew: !original, online: state.online, imageURL, initialError: recovering ? pendingTask.error : '',
+    next = recipeEdit({tags: repository.tags.record.data.tags, draft, isNew: !original, online: state.online, imageURL, initialError: recovering ? pendingTask.error : '',
      onBusy: setBusy, onDirty: () => { state.dirty = true; }, onPhoto: editPhoto,
      onCancel: () => navigate(original ? 'recipe/' + current.id : 'home'),
      onReload: () => void perform(reloadConflict),
@@ -385,6 +415,7 @@ async function quietSync() {
   if (epoch !== state.epoch) return;
   state.records = records; pollDelay = 30000; pollNotBefore = 0;
   if (document.visibilityState !== 'hidden' && !state.busy) {
+   if (route().name === 'home') screen?.setTags?.(repo.tags.record.data.tags);
    if (route().name === 'home' && screen?.updateRecords?.(records)) void mountPhotos(records, generation);
    refreshRemoteMessage();
   }
@@ -420,6 +451,7 @@ async function resumeApp() {
    if (epoch === state.epoch && hash === location.hash && !editing() && !state.dirty && !state.busy) {
     if (displayedRecipe && !pendingTask) refreshRemoteMessage();
     else if (route().name === 'home' && screen?.updateRecords) {
+     screen.setTags?.(repository.tags.record.data.tags);
      if (screen.updateRecords(visibleRecords())) void mountPhotos(visibleRecords(), generation);
     } else await render();
    }
@@ -468,7 +500,8 @@ async function boot() {
   if (code) {
    client = fromLink ? await activate(code, config) : await restoreAccess(code, config); state.activated = true;
    state.session = currentSession(); makeRepository();
-   if (state.session) { state.records = await listCached(ownerKey(state.session)); pendingTask = await readPending(ownerKey(state.session)); if (pendingTask) pendingTask.status = 'failed'; }
+   if (repository) await repository.tags.cached();
+   if (state.session) { state.records = await listCached(ownerKey(state.session)); await repository.tags.cached(); pendingTask = await readPending(ownerKey(state.session)); if (pendingTask) pendingTask.status = 'failed'; }
   }
   if (state.session) {
    await render(); await setupWorker();

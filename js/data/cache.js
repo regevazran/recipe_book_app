@@ -4,8 +4,9 @@ async function transaction(stores, mode, work) {
  let db;
  try {
   db = await new Promise((resolve, reject) => {
-   const request = indexedDB.open(name, 2);
+   const request = indexedDB.open(name, 3);
    request.onupgradeneeded = () => {
+    if (!request.result.objectStoreNames.contains('catalogs')) request.result.createObjectStore('catalogs', {keyPath: 'owner'});
     if (!request.result.objectStoreNames.contains('pending')) request.result.createObjectStore('pending', {keyPath: 'owner'});
     if (!request.result.objectStoreNames.contains('recipes')) request.result.createObjectStore('recipes', {keyPath: ['owner', 'id']});
     if (!request.result.objectStoreNames.contains('photos')) request.result.createObjectStore('photos', {keyPath: ['owner', 'id', 'version']});
@@ -41,8 +42,8 @@ export async function replaceCached(owner, records) {
   for (const row of records) tx.objectStore('recipes').put({owner, id: row.data.id, ...row});
  });
 }
-export const clearCache = (owner = null) => transaction(['recipes', 'photos', 'pending'], 'readwrite', tx => {
- for (const name of ['recipes', 'photos', 'pending']) {
+export const clearCache = (owner = null) => transaction(['recipes', 'photos', 'pending', 'catalogs'], 'readwrite', tx => {
+ for (const name of ['recipes', 'photos', 'pending', 'catalogs']) {
   const store = tx.objectStore(name);
   if (owner === null) { store.clear(); continue; }
   const cursor = store.openCursor();
@@ -80,3 +81,8 @@ export async function withOwnerLock(owner, action) {
   return action();
  });
 }
+
+export const readCatalog = owner => transaction(['catalogs'], 'readonly', (tx, done) => {
+ const request = tx.objectStore('catalogs').get(owner); request.onsuccess = () => done(request.result?.record ?? null);
+});
+export const cacheCatalog = (owner, record) => transaction(['catalogs'], 'readwrite', tx => tx.objectStore('catalogs').put({owner, record}));
