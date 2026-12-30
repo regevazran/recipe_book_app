@@ -21,7 +21,7 @@ export function ingredientList(values, onDirty) {
  }
  function create(value = '') {
   const node = element('div', null, 'ingredient-row');
-  const input = element('input', null, 'ingredient-input'); input.type = 'text'; input.value = value; input.dir = 'auto'; input.autocomplete = 'off';
+  const input = element('input', null, 'ingredient-input'); input.type = 'text'; input.value = value; input.dir = 'rtl'; input.autocomplete = 'off';
   const marker = element('span', '•', 'ingredient-marker'); marker.setAttribute('aria-hidden', 'true');
   const handle = button('⠿', () => {}, {}); handle.className = 'ingredient-action ingredient-drag'; handle.tabIndex = -1;
   handle.setAttribute('aria-label', t('moveIngredient')); handle.title = t('moveIngredient');

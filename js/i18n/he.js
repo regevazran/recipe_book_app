@@ -1,4 +1,5 @@
 export default {
+ searchTitle: 'חיפוש לפי שם מתכון', clearSearch: 'ניקוי חיפוש', noSearchResults: 'לא נמצאו מתכונים בשם הזה.',
  remoteChanged: 'המתכון השתנה במכשיר אחר.', remoteDeleted: 'המתכון נמחק במכשיר אחר.',
  refreshRecipe: 'רענון', backToRecipes: 'חזרה למתכונים',
  discardForRefresh: 'למחוק את השינויים שלא נשמרו ולטעון את המתכון העדכני?',

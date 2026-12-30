@@ -31,7 +31,7 @@ new ResizeObserver(() => {
 let displayedRecipe = null, remoteMessageKey = '', pollTimer, pollDelay = 30000, pollNotBefore = 0, quietRunning = false;
 let config, client, repository, screen, generation = 0, imageURLs = [], observer, waitingWorker;
 let pendingTask = null, syncing = null, uploading = false;
-let lastHash = location.hash, routing = false, connecting;
+let lastHash = location.hash, routing = false, connecting, homeQuery = '';
 const configIdentity = value => JSON.stringify([value.DROPBOX_APP_KEY, value.DROPBOX_TOKEN_ENVELOPE]);
 function makeRepository() {
  if (!state.session || !client) { repository = null; return; }
@@ -61,7 +61,7 @@ async function loadConfig() {
  return validateConfig(window.CONFIG);
 }
 async function endSession(all = false) {
- pendingTask = null; displayedRecipe = null; pollDelay = 30000; pollNotBefore = 0;
+ pendingTask = null; displayedRecipe = null; pollDelay = 30000; pollNotBefore = 0; homeQuery = '';
  const previous = state.session; state.epoch++; state.session = null; state.records = []; state.dirty = false;
  client?.clear(); client = null; repository = null; setSession(null);
  await clearCache(all ? null : previous ? ownerKey(previous) : null);
@@ -266,7 +266,7 @@ async function render() {
    } catch (error) { await failure(error); throw error; }
    finally { setBusy(false); }
   }});
-  else if (current.name === 'home') next = homeScreen({records: visibleRecords(), online: state.online && !pendingTask, onAdd: () => navigate('new'), onOpen: id => navigate('recipe/' + id)});
+  else if (current.name === 'home') next = homeScreen({records: visibleRecords(), online: state.online && !pendingTask, query: homeQuery, onSearch: value => { homeQuery = value; }, onAdd: () => navigate('new'), onOpen: id => navigate('recipe/' + id)});
   else if (current.name === 'admin') {
    if (!state.online) throw new Error('network');
    const {data} = await verifySession(client, state.session);

@@ -1,4 +1,6 @@
 .access-code { direction: ltr; text-align: start; }
+.recipe-search { display: flex; align-items: end; gap: var(--space-small); }
+.recipe-search .field { flex: 1; min-inline-size: 0; }
 .recipe-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 .recipe-detail li { margin-block-end: var(--space-small); overflow-wrap: anywhere; }
 .photo-preview:empty { display: none; }
